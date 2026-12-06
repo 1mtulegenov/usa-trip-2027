@@ -51,6 +51,7 @@ nav.tabs a.on{background:var(--ink);color:var(--bg)}
 .toggle .sw:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
 .toggle.on .sw{background:var(--c-hnl)}
 #ctl-res.on .sw{background:var(--c-chi)}
+#ctl-ins.on .sw{background:var(--ok)}
 .toggle.on .sw:after{left:14px}
 
 /* layout */
@@ -280,6 +281,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--ink-3);f
       </div>
       <div class="toggle" id="ctl-hawaii" role="switch" tabindex="0"><span class="sw"></span>Гавайи</div>
       <div class="toggle" id="ctl-res" role="switch" tabindex="0" title="Резиденты США: виза не нужна, нет сбора для нерезидентов в нацпарках"><span class="sw"></span>Гринкарта</div>
+      <div class="toggle" id="ctl-ins" role="switch" tabindex="0" title="Туристическая страховка: медицина, отмена поездки, багаж"><span class="sw"></span>Страховка</div>
       <label class="chip-input"><span class="ctl-label">Вылет</span><input type="date" id="ctl-start" min="2027-03-01" max="2027-06-30"></label>
       <div class="seg" id="ctl-cur" role="group" aria-label="Валюта">
         <button data-v="usd">$</button><button data-v="kzt">₸</button>
@@ -540,7 +542,7 @@ const ATTR = {
 
 /* ===================== STATE ===================== */
 const LS='usa27-state-v1', LSC='usa27-check-v1';
-const S = {start:'2027-04-14', travelers:2, tier:'e', hawaii:false, cur:'kzt', rate:460, resident:true, nights:{...DEF_NIGHTS}, view:'overview'};
+const S = {start:'2027-04-14', travelers:2, tier:'e', hawaii:false, cur:'kzt', rate:460, resident:true, insurance:true, nights:{...DEF_NIGHTS}, view:'overview'};
 function load(){ try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j){Object.assign(S,j); S.nights={...DEF_NIGHTS,...(j.nights||{})};} }catch(e){} }
 function save(){ try{ localStorage.setItem(LS,JSON.stringify(S)); }catch(e){} }
 load();
@@ -617,7 +619,7 @@ function budget(n, tier, tl, opts={}){
   stops.forEach(s=>{const lg=legOf(prev,s.id); if(lg.mode==='flight'&&lg.pp) add('Перелёты',lg.label.split(',')[0].replace('Сдаём машину · ',''),lg.pp[t]*n,money(lg.pp[t])+' × '+n); prev=s.id;});
   // visa & insurance
   if(!res) add('Страховка и документы','Виза B1/B2: сбор $185 и Visa Integrity Fee $250',C.visa*n,'$435 × '+n);
-  add('Страховка и документы','Туристическая страховка на '+(tl.endIdx+1)+' дн.',C.insurance[t]*(tl.endIdx+1)*n,res?'медицина за пределами сети вашего плана, отмена поездки, багаж — по желанию':'покрытие от $100 000');
+  if(opts.insurance??S.insurance) add('Страховка и документы','Туристическая страховка на '+(tl.endIdx+1)+' дн.',C.insurance[t]*(tl.endIdx+1)*n,res?'медицина за пределами сети вашего плана, отмена поездки, багаж — по желанию':'покрытие от $100 000');
   // lodging (shared)
   stops.forEach(s=>add('Жильё',s.city+' · '+nightsWord(s.n),s.lodging[t]*s.n,money(s.lodging[t])+' за ночь · '+s.area,'shared'));
   // ground
@@ -664,7 +666,7 @@ function renderControls(){
   document.querySelectorAll('#ctl-trav button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S.travelers));
   document.querySelectorAll('#ctl-tier button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.tier));
   document.querySelectorAll('#ctl-cur button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.cur));
-  $('#ctl-hawaii').classList.toggle('on',S.hawaii); $('#ctl-res').classList.toggle('on',S.resident); $('#ctl-res').setAttribute('aria-checked',S.resident); $('#ctl-hawaii').setAttribute('aria-checked',S.hawaii);
+  $('#ctl-hawaii').classList.toggle('on',S.hawaii); $('#ctl-res').classList.toggle('on',S.resident); $('#ctl-res').setAttribute('aria-checked',S.resident); $('#ctl-ins').classList.toggle('on',S.insurance); $('#ctl-ins').setAttribute('aria-checked',S.insurance); $('#ctl-hawaii').setAttribute('aria-checked',S.hawaii);
   $('#ctl-start').value=S.start; $('#ctl-rate').value=S.rate;
 }
 
@@ -678,7 +680,7 @@ function renderOverview(){
   $('#countdown').textContent=diff>0?('До вылета '+diff+' дн.'):(diff>-tl.endIdx?'Поездка идёт':'Поездка завершена');
   const b1=budget(1,S.tier,tl), b2=budget(2,S.tier,tl);
   const cur=S.travelers===1?b1:b2;
-  $('#pc-label').textContent=(S.travelers===1?'Итого на 1 человека':'Итого на двоих')+' · '+(S.tier==='e'?'эконом':'комфорт')+(S.hawaii?' · с Гавайями':'');
+  $('#pc-label').textContent=(S.travelers===1?'Итого на 1 человека':'Итого на двоих')+' · '+(S.tier==='e'?'эконом':'комфорт')+(S.hawaii?' · с Гавайями':'')+(S.insurance?'':' · без страховки');
   $('#pc-total').textContent=money(cur.total);
   $('#pc-sub').textContent=(S.cur==='kzt'?money(cur.total,'usd'):money(cur.total,'kzt'))+' · по курсу '+S.rate+' ₸ за $';
   $('#pc-one').textContent=moneyShort(b1.total);
@@ -947,7 +949,7 @@ const PREP_REST=[
   ['Билеты на Alcatraz','Только у официального продавца Alcatraz City Cruises, продажа открывается примерно за 90 дней.'],
   ['Universal Orlando: 2 дня Park-to-Park','Нужен доступ в оба парка, чтобы ехать на поезде Hogwarts Express.'],
   ['Билеты на Brightline Орландо → Майами','Чем раньше, тем дешевле.'],
-  ['Медицинская страховка','Покрытие от $100 000 на все дни поездки.',1],
+  ['Медицинская страховка','Покрытие от $100 000 на все дни поездки.',2],
   ['Международные права','Желательно вместе с казахстанскими правами.',1]]},
  {t:'Перед вылетом',b:'финал',items:[
   ['Кредитная карта для залога за машину','Прокат блокирует $200–500, по дебетовой карте прокат может потребовать больше документов или отказать.'],
@@ -959,7 +961,7 @@ const PREP_REST=[
 function renderPrep(){
   let st={}; try{st=JSON.parse(localStorage.getItem(LSC)||'{}');}catch(e){}
   const box=$('#prep'); box.innerHTML=''; let total=0, done=0;
-  const PREP=[S.resident?PREP_RES:PREP_VISA,...PREP_REST].map(ph=>({...ph,items:ph.items.filter(it=>!(S.resident&&it[2]))}));
+  const PREP=[S.resident?PREP_RES:PREP_VISA,...PREP_REST].map(ph=>({...ph,items:ph.items.filter(it=>!(S.resident&&it[2]===1)&&!(it[2]===2&&(S.resident||!S.insurance)))}));
   PREP.forEach((ph,pi)=>{
     const c=el('div',{class:'card phase'}); c.innerHTML=`<h3>${esc(ph.t)}<span class="badge">${esc(ph.b)}</span></h3>`;
     ph.items.forEach((it,ii)=>{
@@ -1022,6 +1024,7 @@ $('#ctl-trav').onclick=e=>{const b=e.target.closest('button'); if(b){S.travelers
 $('#ctl-tier').onclick=e=>{const b=e.target.closest('button'); if(b){S.tier=b.dataset.v; renderAll();}};
 $('#ctl-cur').onclick=e=>{const b=e.target.closest('button'); if(b){S.cur=b.dataset.v; renderAll();}};
 const rs=$('#ctl-res'); rs.onclick=()=>{S.resident=!S.resident; renderAll();}; rs.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();rs.click();}};
+const ins=$('#ctl-ins'); ins.onclick=()=>{S.insurance=!S.insurance; renderAll();}; ins.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();ins.click();}};
 const hw=$('#ctl-hawaii'); hw.onclick=()=>{S.hawaii=!S.hawaii; renderAll();}; hw.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();hw.click();}};
 $('#ctl-start').onchange=e=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){S.start=e.target.value; renderAll();} };
 $('#ctl-rate').onchange=e=>{ const v=+e.target.value; if(v>=300&&v<=800){S.rate=v; renderAll();} };
