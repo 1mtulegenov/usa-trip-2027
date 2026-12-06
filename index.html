@@ -50,6 +50,7 @@ nav.tabs a.on{background:var(--ink);color:var(--bg)}
 .toggle .sw{width:30px;height:18px;border-radius:99px;background:var(--line);position:relative;transition:.2s}
 .toggle .sw:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
 .toggle.on .sw{background:var(--c-hnl)}
+#ctl-res.on .sw{background:var(--c-chi)}
 .toggle.on .sw:after{left:14px}
 
 /* layout */
@@ -278,6 +279,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--ink-3);f
         <button data-v="e">Эконом</button><button data-v="c">Комфорт</button>
       </div>
       <div class="toggle" id="ctl-hawaii" role="switch" tabindex="0"><span class="sw"></span>Гавайи</div>
+      <div class="toggle" id="ctl-res" role="switch" tabindex="0" title="Резиденты США: виза не нужна, нет сбора для нерезидентов в нацпарках"><span class="sw"></span>Гринкарта</div>
       <label class="chip-input"><span class="ctl-label">Вылет</span><input type="date" id="ctl-start" min="2027-03-01" max="2027-06-30"></label>
       <div class="seg" id="ctl-cur" role="group" aria-label="Валюта">
         <button data-v="usd">$</button><button data-v="kzt">₸</button>
@@ -383,7 +385,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--ink-3);f
       </div>
       <div class="card pad">
         <h3>Сравнение с исходным отчётом</h3>
-        <p class="muted" style="margin:0 0 10px;font-size:13px">1 человек, эконом, те же города</p>
+        <p class="muted" style="margin:0 0 10px;font-size:13px" id="compare-cap">1 человек, эконом, те же города</p>
         <div class="compare" id="compare"></div>
         <p class="note" id="compare-note"></p>
       </div>
@@ -391,7 +393,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--ink-3);f
         <h3>Как сэкономить</h3>
         <ul style="margin:6px 0 0;padding-left:18px;color:var(--ink-2);display:grid;gap:6px;font-size:14px">
           <li>Международный перелёт брать одним билетом multi-city (Астана → Чикаго, Майами → Астана): выйдет дешевле, чем два билета в одну сторону.</li>
-          <li>Гранд-Каньон: каждый нерезидент старше 16 лет платит $100 сверху. Если едут трое и больше, выгоднее годовой пропуск для нерезидентов за $250.</li>
+          <li id="tip-gc"></li>
           <li>В Сан-Франциско машина не нужна: её лучше взять в день выезда, так не придётся платить за парковку $50+ в сутки.</li>
           <li>Для внутренних рейсов брать тариф с чемоданом (Main Cabin), а не Basic Economy.</li>
           <li>Отели бронировать с бесплатной отменой и перепроверять цены за 2–3 недели до поездки.</li>
@@ -538,7 +540,7 @@ const ATTR = {
 
 /* ===================== STATE ===================== */
 const LS='usa27-state-v1', LSC='usa27-check-v1';
-const S = {start:'2027-04-14', travelers:2, tier:'e', hawaii:false, cur:'kzt', rate:460, nights:{...DEF_NIGHTS}, view:'overview'};
+const S = {start:'2027-04-14', travelers:2, tier:'e', hawaii:false, cur:'kzt', rate:460, resident:true, nights:{...DEF_NIGHTS}, view:'overview'};
 function load(){ try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j){Object.assign(S,j); S.nights={...DEF_NIGHTS,...(j.nights||{})};} }catch(e){} }
 function save(){ try{ localStorage.setItem(LS,JSON.stringify(S)); }catch(e){} }
 load();
@@ -606,6 +608,7 @@ function timeline(){
 }
 
 function budget(n, tier, tl, opts={}){
+  const res=opts.resident??S.resident;
   const t=tier, L=[]; const add=(cat,label,amt,hint='',kind='pp')=>L.push({cat,label,amt,hint,kind});
   const stops=tl.stops, ids=stops.map(s=>s.id);
   // flights
@@ -613,8 +616,8 @@ function budget(n, tier, tl, opts={}){
   let prev='start';
   stops.forEach(s=>{const lg=legOf(prev,s.id); if(lg.mode==='flight'&&lg.pp) add('Перелёты',lg.label.split(',')[0].replace('Сдаём машину · ',''),lg.pp[t]*n,money(lg.pp[t])+' × '+n); prev=s.id;});
   // visa & insurance
-  add('Визы и страховка','Виза B1/B2: сбор $185 и Visa Integrity Fee $250',C.visa*n,'$435 × '+n);
-  add('Визы и страховка','Медицинская страховка на '+(tl.endIdx+1)+' дн.',C.insurance[t]*(tl.endIdx+1)*n,'покрытие от $100 000');
+  if(!res) add('Страховка и документы','Виза B1/B2: сбор $185 и Visa Integrity Fee $250',C.visa*n,'$435 × '+n);
+  add('Страховка и документы','Туристическая страховка на '+(tl.endIdx+1)+' дн.',C.insurance[t]*(tl.endIdx+1)*n,res?'медицина за пределами сети вашего плана, отмена поездки, багаж — по желанию':'покрытие от $100 000');
   // lodging (shared)
   stops.forEach(s=>add('Жильё',s.city+' · '+nightsWord(s.n),s.lodging[t]*s.n,money(s.lodging[t])+' за ночь · '+s.area,'shared'));
   // ground
@@ -635,17 +638,17 @@ function budget(n, tier, tl, opts={}){
   // food
   add('Еда',tl.usDays+' дн. × '+money(C.food[t])+' на человека',C.food[t]*tl.usDays*n,t==='e'?'завтрак в отеле или кафе, фастфуд, один обычный ресторан в день':'кафе и рестораны с чаевыми');
   // attractions
-  stops.forEach(s=>{const a=ATTR[s.id]; if(!a) return; a[t].forEach(([lab,v])=>add('Билеты и развлечения',lab,v*n,money(v)+' × '+n));});
+  stops.forEach(s=>{const a=ATTR[s.id]; if(!a) return; a[t].forEach(([lab,v])=>{ if(res&&lab.startsWith('Нерезидентский')) return; add('Билеты и развлечения',lab,v*n,money(v)+' × '+n);});});
   // misc
-  add('Прочее','Связь (eSIM)',C.sim[t]*n,'');
+  if(!res) add('Прочее','Связь (eSIM)',C.sim[t]*n,'');
   add('Прочее','Чаевые, мелочи, прачечная',C.misc[t]*tl.usDays*n,'');
   const sub=L.reduce((a,x)=>a+x.amt,0);
   add('Прочее','Резерв 5% на непредвиденное',sub*C.reserve,'');
   const total=L.reduce((a,x)=>a+x.amt,0);
   return {lines:L,total};
 }
-const CATS=['Перелёты','Жильё','Еда','Транспорт на месте','Билеты и развлечения','Визы и страховка','Прочее'];
-const CATCOL={'Перелёты':'#2f6fde','Жильё':'#e8572a','Еда':'#f0a33a','Транспорт на месте':'#8a4fd8','Билеты и развлечения':'#d9468f','Визы и страховка':'#16a37f','Прочее':'#8a8f98'};
+const CATS=['Перелёты','Жильё','Еда','Транспорт на месте','Билеты и развлечения','Страховка и документы','Прочее'];
+const CATCOL={'Перелёты':'#2f6fde','Жильё':'#e8572a','Еда':'#f0a33a','Транспорт на месте':'#8a4fd8','Билеты и развлечения':'#d9468f','Страховка и документы':'#16a37f','Прочее':'#8a8f98'};
 function byCat(b){const o={};CATS.forEach(c=>o[c]=0);b.lines.forEach(l=>o[l.cat]+=l.amt);return o;}
 
 /* ===================== RENDER ===================== */
@@ -661,7 +664,7 @@ function renderControls(){
   document.querySelectorAll('#ctl-trav button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S.travelers));
   document.querySelectorAll('#ctl-tier button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.tier));
   document.querySelectorAll('#ctl-cur button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.cur));
-  $('#ctl-hawaii').classList.toggle('on',S.hawaii); $('#ctl-hawaii').setAttribute('aria-checked',S.hawaii);
+  $('#ctl-hawaii').classList.toggle('on',S.hawaii); $('#ctl-res').classList.toggle('on',S.resident); $('#ctl-res').setAttribute('aria-checked',S.resident); $('#ctl-hawaii').setAttribute('aria-checked',S.hawaii);
   $('#ctl-start').value=S.start; $('#ctl-rate').value=S.rate;
 }
 
@@ -831,7 +834,7 @@ function renderRoute(){
     const extra=TL.days.find(x=>x.stop&&x.stop.id===s.id&&x.travel);
     if(extra){ const dd=dayDate(extra.i); lis.push(`<li><span class="dl">${dShort(dd)}, ${dWk(dd)}</span><span>${esc(extra.text)}</span></li>`); }
     const stepper = s.fixed? '' : `<div class="stepper"><button data-a="-" data-id="${s.id}" ${S.nights[s.id]<=s.min?'disabled':''} aria-label="Меньше ночей">−</button><span>${nightsWord(S.nights[s.id])}</span><button data-a="+" data-id="${s.id}" ${S.nights[s.id]>=s.max?'disabled':''} aria-label="Больше ночей">+</button></div>`;
-    const attr=(ATTR[s.id]||{})[t]||[];
+    const attr=((ATTR[s.id]||{})[t]||[]).filter(x=>!(S.resident&&x[0].startsWith('Нерезидентский')));
     card.innerHTML=`<div class="stop-date"><div class="d1">${dShort(a)} – ${dShort(d)}</div><div class="d2">${dWk(a)} – ${dWk(d)} · ${nightsWord(s.n)}</div></div>
       <div><div class="stop-title"><span class="dot" style="background:${color(s.id)}"></span><h3>${esc(s.city)}</h3><span class="badge">${s.st}</span>${stepper}</div>
       <ul class="days">${lis.join('')}</ul>
@@ -890,7 +893,7 @@ function renderCalendar(){
   if(info.leg) html+=`<p style="display:flex;gap:8px;align-items:flex-start"><span class="ico" style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);flex:none">${ICON[info.leg.mode]}</span><span class="muted">${esc(info.leg.label)}</span></p>`;
   html+=`<p>${esc(info.text)}</p>`;
   if(st && info.night) html+=`<p class="muted">🛏 Ночёвка: ${esc(st.area)} · ${money(st.lodging[S.tier])}</p>`;
-  if(st && st.id==='gc') html+=`<div class="callout">Нерезиденты платят $100 с человека старше 16 лет сверху к $35 за машину.</div>`;
+  if(st && st.id==='gc') html+=S.resident?`<div class="callout">С гринкартой вы резиденты: платите только $35 за машину или $80 за годовой пропуск America the Beautiful. Покажите гринкарту на въезде.</div>`:`<div class="callout">Нерезиденты платят $100 с человека старше 16 лет сверху к $35 за машину.</div>`;
   if(st && st.id==='slo') html+=`<div class="callout">Перед поездкой проверьте на сайте Caltrans (quickmap.dot.ca.gov), не перекрыт ли Хайвей 1 в районе Биг-Сура.</div>`;
   html+=`<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="dprev">←</button><button class="btn" id="dnext">→</button></div>`;
   side.innerHTML=html;
@@ -916,20 +919,26 @@ function renderBudget(){
   $('#bars-cap').textContent=(hl===1?'1 человек':'Двое')+' · всего '+money(cur.total);
   const bars=$('#bars'); bars.innerHTML='';
   CATS.slice().sort((a,b)=>bc[b]-bc[a]).forEach(c=>{ if(!bc[c]) return; bars.appendChild(el('div',{class:'bar-row'},`<span>${c}</span><div class="bar"><i style="width:${bc[c]/max*100}%;background:${CATCOL[c]}"></i></div><span class="num" style="text-align:right;font-weight:650">${moneyShort(bc[c])}</span>`)); });
+  $('#tip-gc').textContent=S.resident?'Гранд-Каньон: с гринкартой платите только $35 за машину. Если планируете ещё нацпарки за год, годовой пропуск America the Beautiful за $80 окупится.':'Гранд-Каньон: каждый нерезидент старше 16 лет платит $100 сверху. Если едут трое и больше, выгоднее годовой пропуск для нерезидентов за $250.';
   // compare with original report (1 person, econ)
   const orig=S.hawaii?8175:6378;
   const mine=budget(1,'e',TL).total;
   $('#compare').innerHTML=`<div><span class="muted" style="font-size:12px">В отчёте</span><b class="num">${money(orig,'usd')}</b><span class="muted" style="font-size:12px">${(orig*500).toLocaleString('ru-RU')} ₸ по курсу 500</span></div><div><span class="muted" style="font-size:12px">Пересчёт</span><b class="num">${money(mine,'usd')}</b><span class="delta">+${money(mine-orig,'usd')}</span></div>`;
-  $('#compare-note').textContent='Разница в основном из-за того, что в отчёте нет визы, страховки, ночей в Орландо и у Гранд-Каньона, а на еду заложено слишком мало. Подробности — во вкладке «Разбор отчёта».';
+  $('#compare-note').textContent='Разница в основном из-за того, что в отчёте нет '+(S.resident?'':'визы, ')+'страховки, ночей в Орландо и у Гранд-Каньона, а на еду заложено слишком мало. Подробности — во вкладке «Разбор отчёта».';
 }
 
-const PREP=[
- {t:'Сейчас — январь 2027',b:'срочно',items:[
+const PREP_VISA={t:'Сейчас — январь 2027',b:'срочно',items:[
   ['Проверить загранпаспорта','Паспорт должен действовать ещё 6 месяцев после возвращения.'],
   ['Заполнить DS-160 и оплатить сбор $185','Подать на визу в посольство в Астане или консульство в Алматы. Время ожидания собеседования — на travel.state.gov.'],
   ['Собрать документы к собеседованию','Справка с работы, выписка из банка, черновик маршрута — например, эта страница в PDF.'],
-  ['Заложить сбор Visa Integrity Fee $250','Платится только при выдаче визы.']]},
- {t:'После визы · за 3–4 месяца',b:'билеты',items:[
+  ['Заложить сбор Visa Integrity Fee $250','Платится только при выдаче визы.']]};
+const PREP_RES={t:'Сейчас — январь 2027',b:'документы',items:[
+  ['Проверить срок гринкарты','Карта должна действовать на дату возвращения в США; если срок истекает, продлите через USCIS (I-90).'],
+  ['Проверить паспорт РК','Для въезда в Казахстан и транзита через Стамбул нужен действующий паспорт.'],
+  ['Проверить права','Техасские права подходят для аренды машины в любом штате.'],
+  ['Медстраховка','Узнайте у своего плана Marketplace, что покрывается в других штатах: экстренная помощь — везде, плановая — только в сети.']]};
+const PREP_REST=[
+ {t:'За 3–4 месяца',b:'билеты',items:[
   ['Купить Turkish Airlines multi-city','Астана → Чикаго и Майами → Астана одним бронированием, с багажом.'],
   ['Купить внутренние рейсы','ORD → SFO и LAS → MCO с чемоданом (Main Cabin), не Basic Economy.'],
   ['Забронировать машину SFO → LAS','Сравнить Hertz, Sixt и Avis по плате за возврат в другом городе; брать полную страховку CDW и SLI.'],
@@ -938,11 +947,11 @@ const PREP=[
   ['Билеты на Alcatraz','Только у официального продавца Alcatraz City Cruises, продажа открывается примерно за 90 дней.'],
   ['Universal Orlando: 2 дня Park-to-Park','Нужен доступ в оба парка, чтобы ехать на поезде Hogwarts Express.'],
   ['Билеты на Brightline Орландо → Майами','Чем раньше, тем дешевле.'],
-  ['Медицинская страховка','Покрытие от $100 000 на все дни поездки.'],
-  ['Международные права','Желательно вместе с казахстанскими правами.']]},
+  ['Медицинская страховка','Покрытие от $100 000 на все дни поездки.',1],
+  ['Международные права','Желательно вместе с казахстанскими правами.',1]]},
  {t:'Перед вылетом',b:'финал',items:[
-  ['Кредитная карта для залога за машину','Прокат блокирует $200–500, дебетовую карту иностранца могут не принять.'],
-  ['eSIM для США','Подключить заранее, чтобы интернет был сразу после прилёта.'],
+  ['Кредитная карта для залога за машину','Прокат блокирует $200–500, по дебетовой карте прокат может потребовать больше документов или отказать.'],
+  ['eSIM для США','Подключить заранее, чтобы интернет был сразу после прилёта.',1],
   ['Скачать офлайн-карты','Связи нет у Гранд-Каньона и местами на Хайвее 1.'],
   ['Проверить Хайвей 1','Перекрытия у Биг-Сура смотреть на quickmap.dot.ca.gov.'],
   ['Наличные на чаевые','Чаевые в ресторанах — 18–20%.']]},
@@ -950,10 +959,11 @@ const PREP=[
 function renderPrep(){
   let st={}; try{st=JSON.parse(localStorage.getItem(LSC)||'{}');}catch(e){}
   const box=$('#prep'); box.innerHTML=''; let total=0, done=0;
+  const PREP=[S.resident?PREP_RES:PREP_VISA,...PREP_REST].map(ph=>({...ph,items:ph.items.filter(it=>!(S.resident&&it[2]))}));
   PREP.forEach((ph,pi)=>{
     const c=el('div',{class:'card phase'}); c.innerHTML=`<h3>${esc(ph.t)}<span class="badge">${esc(ph.b)}</span></h3>`;
     ph.items.forEach((it,ii)=>{
-      const key=pi+'_'+ii; total++; if(st[key]) done++;
+      const key=(pi===0?(S.resident?'r':'v'):'')+pi+'_'+it[0]; total++; if(st[key]) done++;
       const row=el('label',{class:'check'+(st[key]?' done':'')},`<input type="checkbox" ${st[key]?'checked':''}><span>${esc(it[0])}<small>${esc(it[1])}</small></span>`);
       row.querySelector('input').onchange=e=>{st[key]=e.target.checked; try{localStorage.setItem(LSC,JSON.stringify(st));}catch(err){} renderPrep();};
       c.appendChild(row);
@@ -970,9 +980,9 @@ function renderReview(){
    ['ok','✓','Арифметика итога сходится','Сумма $6 378 получается, если брать возвратные тарифы ($1 187 и $797): построчно выходит $6 376.'],
    ['bad','!','Гавайи посчитаны дважды','$1 797 прибавлены сверху, хотя рейс Вегас → Орландо ($324) при этом заменяется. Реальная надбавка — $1 473, но без еды и транспорта на лишние дни.'],
    ['bad','!','Дни в бюджете не совпадают с планом','В тексте SF и LA по 2–3 дня, а в бюджете по 1 ночи. В Орландо 2 дня в парке, но 0 ночей жилья и еды. Гранд-Каньон без ночёвки, бензина и въезда.'],
-   ['bad','!','Нет визы и страховки','Виза B1/B2 сейчас стоит $185 + $250 Visa Integrity Fee = $435 на человека. Медицинская страховка в США обязательна по здравому смыслу: лечение без неё стоит тысячи долларов.'],
+   (S.resident?['ok','✓','Виза не нужна','С гринкартой вы резиденты США: визы нет, а сбор $100 для нерезидентов в Гранд-Каньоне вас не касается. Для гостей из Казахстана выключите переключатель «Гринкарта» — добавятся виза $435 и сбор.']:['bad','!','Нет визы и страховки','Виза B1/B2 сейчас стоит $185 + $250 Visa Integrity Fee = $435 на человека. Медицинская страховка в США обязательна по здравому смыслу: лечение без неё стоит тысячи долларов.']),
    ['bad','!','Universal занижен','$180 — это примерно один день в одном парке. Для Гарри Поттера нужны оба парка (Хогсмид и Косой переулок, поезд между ними): 2 дня Park-to-Park стоят около $340–400 с налогом.'],
-   ['bad','!','Гранд-Каньон теперь дорогой для иностранцев','С 1 января 2026 нерезиденты старше 16 лет платят $100 с человека сверху к $35 за машину.'],
+   (S.resident?null:['bad','!','Гранд-Каньон теперь дорогой для иностранцев','С 1 января 2026 нерезиденты старше 16 лет платят $100 с человека сверху к $35 за машину.']),
    ['warn','~','Курс 500 ₸ за $ устарел','На 1 декабря 2026 официальный курс — около 457 ₸. Здесь взято 460 ₸ (меняется в шапке). Билеты в тенге из-за этого стоят дороже в долларах, чем в отчёте.'],
    ['warn','~','Международные билеты посчитаны как два в одну сторону','561 000 ₸ + $757 ≈ $1 980 по текущему курсу. Сам отчёт советует multi-city, но в бюджет его не заложил. Ориентир для multi-city с багажом — $1 300–1 700.'],
    ['warn','~','Еда занижена','$730 на всю поездку — это примерно $30 в день. Реалистично $50–60 в день на человека в эконом-варианте, с налогом и чаевыми.'],
@@ -981,7 +991,7 @@ function renderReview(){
    ['ok','✓','Визовые ограничения 2026 туризм не затрагивают','Пауза с января 2026 касается иммиграционных виз. В список стран с залогом за визу Казахстан не попал (на август 2026).'],
    ['ok','i','Когда ехать весной 2027','Лучше середина апреля – начало мая: в Майами и Орландо уже кончились spring break и Пасха (28 марта 2027), а в Чикаго теплеет до +15…+20 °C.'],
   ];
-  $('#issues').innerHTML=I.map(x=>`<div class="card issue"><div class="ic ${x[0]}">${x[1]}</div><div><h3>${esc(x[2])}</h3><p>${esc(x[3])}</p></div></div>`).join('');
+  $('#issues').innerHTML=I.filter(Boolean).map(x=>`<div class="card issue"><div class="ic ${x[0]}">${x[1]}</div><div><h3>${esc(x[2])}</h3><p>${esc(x[3])}</p></div></div>`).join('');
 }
 
 /* ===================== ICS ===================== */
@@ -1011,6 +1021,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash.slice(1); if(h&&
 $('#ctl-trav').onclick=e=>{const b=e.target.closest('button'); if(b){S.travelers=+b.dataset.v; renderAll();}};
 $('#ctl-tier').onclick=e=>{const b=e.target.closest('button'); if(b){S.tier=b.dataset.v; renderAll();}};
 $('#ctl-cur').onclick=e=>{const b=e.target.closest('button'); if(b){S.cur=b.dataset.v; renderAll();}};
+const rs=$('#ctl-res'); rs.onclick=()=>{S.resident=!S.resident; renderAll();}; rs.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();rs.click();}};
 const hw=$('#ctl-hawaii'); hw.onclick=()=>{S.hawaii=!S.hawaii; renderAll();}; hw.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();hw.click();}};
 $('#ctl-start').onchange=e=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){S.start=e.target.value; renderAll();} };
 $('#ctl-rate').onchange=e=>{ const v=+e.target.value; if(v>=300&&v<=800){S.rate=v; renderAll();} };
