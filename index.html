@@ -294,9 +294,6 @@ footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--ink-3);f
     <div class="ctl-bar">
     <div class="price-pill" id="hp" aria-live="polite"><span class="hp-l" id="hp-l">Итого</span><b class="num" id="hp-t">—</b><span class="hp-e num" id="hp-e"></span><span class="hp-d" id="hp-d"></span></div>
     <div class="controls">
-      <div class="seg" id="ctl-pace" role="group" aria-label="Темп">
-        <button data-v="fast">Насыщенно</button><button data-v="slow">Спокойно</button>
-      </div>
       <div class="seg" id="ctl-trav" role="group" aria-label="Путешественники">
         <button data-v="1">1 человек</button><button data-v="2">2 человека</button>
       </div>
@@ -592,8 +589,8 @@ function attrFor(s,t){
 
 /* ===================== STATE ===================== */
 const LS='usa27-state-v1', LSC='usa27-check-v1';
-const S = {start:'2027-04-14', travelers:2, tier:'e', hawaii:false, cur:'kzt', rate:460, resident:true, insurance:true, pace:'fast', nights:{...FAST_NIGHTS}, view:'overview'};
-function load(){ try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j){Object.assign(S,j); if(!j.pace){S.pace='fast'; S.nights={...FAST_NIGHTS};} else S.nights={...(S.pace==='fast'?FAST_NIGHTS:DEF_NIGHTS),...(j.nights||{})};} }catch(e){} }
+const S = {start:'2027-04-14', travelers:2, tier:'e', hawaii:false, cur:'kzt', rate:460, resident:true, insurance:true, pace:'fast2', nights:{...FAST_NIGHTS}, view:'overview'};
+function load(){ try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j){Object.assign(S,j); if(j.pace!=='fast2'){S.nights={...FAST_NIGHTS};} else S.nights={...FAST_NIGHTS,...(j.nights||{})}; S.pace='fast2';} }catch(e){} }
 function save(){ try{ localStorage.setItem(LS,JSON.stringify(S)); }catch(e){} }
 load();
 
@@ -717,7 +714,6 @@ function renderControls(){
   document.querySelectorAll('#ctl-tier button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.tier));
   document.querySelectorAll('#ctl-cur button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.cur));
   $('#ctl-hawaii').classList.toggle('on',S.hawaii); $('#ctl-res').classList.toggle('on',S.resident); $('#ctl-res').setAttribute('aria-checked',S.resident); $('#ctl-ins').classList.toggle('on',S.insurance); $('#ctl-ins').setAttribute('aria-checked',S.insurance); $('#ctl-hawaii').setAttribute('aria-checked',S.hawaii);
-  document.querySelectorAll('#ctl-pace button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.pace));
   const bt=budget(S.travelers,S.tier,TL).total;
   $('#hp-l').textContent=S.travelers===1?'1 чел.':'Вдвоём';
   $('#hp-t').textContent=moneyShort(bt); $('#hp-e').textContent=S.travelers===2?moneyShort(bt/2)+' на чел.':'';
@@ -741,7 +737,7 @@ function renderOverview(){
   $('#countdown').textContent=diff>0?('До вылета '+diff+' дн.'):(diff>-tl.endIdx?'Поездка идёт':'Поездка завершена');
   const b1=budget(1,S.tier,tl), b2=budget(2,S.tier,tl);
   const cur=S.travelers===1?b1:b2;
-  $('#pc-label').textContent=(S.travelers===1?'Итого на 1 человека':'Итого на двоих')+' · '+(S.pace==='fast'?'насыщенно':'спокойно')+' · '+(S.tier==='e'?'эконом':'комфорт')+(S.hawaii?' · с Гавайями':'')+(S.insurance?'':' · без страховки');
+  $('#pc-label').textContent=(S.travelers===1?'Итого на 1 человека':'Итого на двоих')+' · '+(S.tier==='e'?'эконом':'комфорт')+(S.hawaii?' · с Гавайями':'')+(S.insurance?'':' · без страховки');
   $('#pc-total').textContent=money(cur.total);
   $('#pc-sub').textContent=(S.cur==='kzt'?money(cur.total,'usd'):money(cur.total,'kzt'))+' · по курсу '+S.rate+' ₸ за $';
   $('#pc-one').textContent=moneyShort(b1.total);
@@ -1082,7 +1078,6 @@ function show(v){
 document.querySelectorAll('#tabs a, a.btn[href^="#"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();go(a.getAttribute('href').slice(1));}));
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1); if(h&&h!==S.view) show(h);});
 $('#ctl-trav').onclick=e=>{const b=e.target.closest('button'); if(b){S.travelers=+b.dataset.v; renderAll();}};
-$('#ctl-pace').onclick=e=>{const b=e.target.closest('button'); if(b&&b.dataset.v!==S.pace){S.pace=b.dataset.v; S.nights={...(S.pace==='fast'?FAST_NIGHTS:DEF_NIGHTS)}; renderAll();}};
 $('#ctl-tier').onclick=e=>{const b=e.target.closest('button'); if(b){S.tier=b.dataset.v; renderAll();}};
 $('#ctl-cur').onclick=e=>{const b=e.target.closest('button'); if(b){S.cur=b.dataset.v; renderAll();}};
 const rs=$('#ctl-res'); rs.onclick=()=>{S.resident=!S.resident; renderAll();}; rs.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();rs.click();}};
@@ -1090,7 +1085,7 @@ const ins=$('#ctl-ins'); ins.onclick=()=>{S.insurance=!S.insurance; renderAll();
 const hw=$('#ctl-hawaii'); hw.onclick=()=>{S.hawaii=!S.hawaii; renderAll();}; hw.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();hw.click();}};
 $('#ctl-start').onchange=e=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){S.start=e.target.value; renderAll();} };
 $('#ctl-rate').onchange=e=>{ const v=+e.target.value; if(v>=300&&v<=800){S.rate=v; renderAll();} };
-$('#btn-reset').onclick=()=>{S.nights={...(S.pace==='fast'?FAST_NIGHTS:DEF_NIGHTS)}; renderAll();};
+$('#btn-reset').onclick=()=>{S.nights={...FAST_NIGHTS}; renderAll();};
 $('#btn-ics').onclick=ics;
 
 renderAll();
